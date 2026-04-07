@@ -1,0 +1,116 @@
+{
+  "users": [
+    {
+      "id": "user_demo_alex",
+      "email": "alex@example.com",
+      "passwordHash": "15946426f26069a5523a76d500d89f82:67c9ecd851a4b8d6941ff96d31effbf04d7ad763e5b2668eb0f56c10651b6162c2d2cdad27f62e228aa37aed42ae1788759f1e04a65219bd128dc21ca8e8265c",
+      "name": "Alex Carter",
+      "pictureUrl": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=160&q=80",
+      "channelId": "channel_demo_alex",
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    },
+    {
+      "id": "user_demo_maya",
+      "email": "maya@example.com",
+      "passwordHash": "d6620c70564970ae91c34db694a5bb97:4c871534fba6e62ea936a63049185aa894828a2c790c0117172ee075b6068604a9505daff9af3c8c1ce551d4e025ed017f754ae800ab94c9a7a9e3a09bebe072",
+      "name": "Maya Singh",
+      "pictureUrl": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=160&q=80",
+      "channelId": "channel_demo_maya",
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    }
+  ],
+  "channels": [
+    {
+      "id": "channel_demo_alex",
+      "ownerUserId": "user_demo_alex",
+      "name": "Alex Carter",
+      "pictureUrl": "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&w=160&q=80",
+      "subscriberCount": 1,
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    },
+    {
+      "id": "channel_demo_maya",
+      "ownerUserId": "user_demo_maya",
+      "name": "Maya Singh",
+      "pictureUrl": "https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&w=160&q=80",
+      "subscriberCount": 1,
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    }
+  ],
+  "videos": [
+    {
+      "id": "video_demo_react",
+      "ownerUserId": "user_demo_alex",
+      "channelId": "channel_demo_alex",
+      "filename": "react-tips.mp4",
+      "mimeType": "video/mp4",
+      "videoUrl": "https://storage.example.com/videos/react-tips.mp4",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1516321318423-f06f85e504b3?auto=format&fit=crop&w=640&q=80",
+      "title": "5 React Tips I Use Every Day",
+      "description": "A quick walkthrough of the React patterns I keep coming back to.",
+      "visibility": "public",
+      "viewCount": 245,
+      "likeCount": 14,
+      "dislikeCount": 1,
+      "createdAt": "2026-04-06T10:31:03.321Z",
+      "updatedAt": "2026-04-06T10:31:03.321Z"
+    },
+    {
+      "id": "video_demo_vlog",
+      "ownerUserId": "user_demo_maya",
+      "channelId": "channel_demo_maya",
+      "filename": "college-vlog.mp4",
+      "mimeType": "video/mp4",
+      "videoUrl": "https://storage.example.com/videos/college-vlog.mp4",
+      "thumbnailUrl": "https://images.unsplash.com/photo-1498050108023-c5249f4df085?auto=format&fit=crop&w=640&q=80",
+      "title": "A Day In My College Life",
+      "description": "Come with me from morning class to late-night editing.",
+      "visibility": "public",
+      "viewCount": 412,
+      "likeCount": 28,
+      "dislikeCount": 0,
+      "createdAt": "2026-04-06T10:31:03.321Z",
+      "updatedAt": "2026-04-06T10:31:03.321Z"
+    }
+  ],
+  "comments": [
+    {
+      "id": "comment_demo_1",
+      "videoId": "video_demo_react",
+      "authorUserId": "user_demo_maya",
+      "content": "This was super clear. Please do one on state management next.",
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "sub_691455d9889c",
+      "subscriberUserId": "user_demo_alex",
+      "channelId": "channel_demo_maya",
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    },
+    {
+      "id": "sub_199821c85fbe",
+      "subscriberUserId": "user_demo_maya",
+      "channelId": "channel_demo_alex",
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    }
+  ],
+  "reactions": [
+    {
+      "id": "reaction_031685c37a1e",
+      "userId": "user_demo_maya",
+      "videoId": "video_demo_react",
+      "value": "like",
+      "createdAt": "2026-04-06T10:31:03.321Z"
+    }
+  ],
+  "sessions": [
+    {
+      "id": "session_2a6db9395ecc",
+      "token": "token_92a1fe49abe1",
+      "userId": "user_demo_alex",
+      "createdAt": "2026-04-06T10:31:05.322Z"
+    }
+  ]
+}
