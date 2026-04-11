@@ -14,6 +14,13 @@ const EMPTY_UPLOAD = {
   videoType: 'standard',
 }
 const EMPTY_COMMENT = { content: '' }
+const NAV_ITEMS = [
+  { id: 'discover', label: 'Home', authOnly: false },
+  { id: 'feed', label: 'Subscriptions', authOnly: true },
+  { id: 'shorts', label: 'Shorts', authOnly: false },
+  { id: 'history', label: 'History', authOnly: true },
+  { id: 'my-channel', label: 'Your videos', authOnly: true },
+]
 
 function formatDate(value) {
   if (!value) return 'Just now'
@@ -21,6 +28,27 @@ function formatDate(value) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(value))
+}
+
+function formatRelativeDate(value) {
+  if (!value) return 'Just now'
+  const createdAt = new Date(value).getTime()
+  const diffHours = Math.round((createdAt - Date.now()) / (1000 * 60 * 60))
+  const formatter = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+
+  if (Math.abs(diffHours) < 24) return formatter.format(diffHours, 'hour')
+  const diffDays = Math.round(diffHours / 24)
+  if (Math.abs(diffDays) < 30) return formatter.format(diffDays, 'day')
+  const diffMonths = Math.round(diffDays / 30)
+  if (Math.abs(diffMonths) < 12) return formatter.format(diffMonths, 'month')
+  return formatter.format(Math.round(diffMonths / 12), 'year')
+}
+
+function formatCount(value) {
+  const count = Number(value || 0)
+  if (count >= 1000000) return `${(count / 1000000).toFixed(count >= 10000000 ? 0 : 1)}M`
+  if (count >= 1000) return `${(count / 1000).toFixed(count >= 10000 ? 0 : 1)}K`
+  return `${count}`
 }
 
 function getInitials(name = '') {
@@ -62,9 +90,14 @@ function App() {
   const [activeView, setActiveView] = useState('discover')
   const [showAuthModal, setShowAuthModal] = useState(false)
   const [showStudioPanel, setShowStudioPanel] = useState(false)
+  const [showAccountPanel, setShowAccountPanel] = useState(false)
+  const [showProfileEditor, setShowProfileEditor] = useState(false)
+  const [showBackendEditor, setShowBackendEditor] = useState(false)
+  const [sidebarCompact, setSidebarCompact] = useState(false)
   const [status, setStatus] = useState({
     type: 'info',
-    text: 'Connect to your FastAPI backend to browse, watch, upload, and interact.',
+    text: 'Browse the catalog, search videos, and sign in when you want to comment or upload.',
+    open: true,
   })
   const [busy, setBusy] = useState({
     auth: false,
@@ -86,6 +119,10 @@ function App() {
     if (activeView === 'my-channel') return myChannelVideos
     return videos
   }, [activeView, feedVideos, historyVideos, myChannelVideos, searchResults, shortVideos, videos])
+
+  function showStatus(type, text) {
+    setStatus({ type, text, open: true })
+  }
 
   async function apiRequest(path, options = {}) {
     const headers = {
@@ -141,7 +178,7 @@ function App() {
         setMyChannelVideos([])
       }
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, app: false }))
     }
@@ -153,7 +190,7 @@ function App() {
       const data = await apiRequest(`/channels/${channelId}`)
       setSelectedChannel(data.channel)
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     }
   }
 
@@ -164,7 +201,7 @@ function App() {
       setComments(data.comments || [])
     } catch (error) {
       setComments([])
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     }
   }
 
@@ -187,7 +224,7 @@ function App() {
         )
       }
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     }
   }
 
@@ -209,11 +246,19 @@ function App() {
   }, [token, apiBase])
 
   useEffect(() => {
-    if (!selectedVideo && videos.length) {
-      loadVideo(videos[0].id)
+    if (!visibleVideos.length) {
+      setSelectedVideo(null)
+      setSelectedChannel(null)
+      setComments([])
+      return
+    }
+    if (selectedVideo && !visibleVideos.some((video) => video.id === selectedVideo.id)) {
+      setSelectedVideo(null)
+      setSelectedChannel(null)
+      setComments([])
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [selectedVideo, videos])
+  }, [activeView, selectedVideo, visibleVideos])
 
   async function handleAuthSubmit(event) {
     event.preventDefault()
@@ -236,12 +281,13 @@ function App() {
           authMode === 'login'
             ? `Welcome back, ${data.user.name}.`
             : `Created channel for ${data.user.name}.`,
+        open: true,
       })
       setShowAuthModal(false)
       setLoginForm(EMPTY_LOGIN)
       setSignupForm(EMPTY_SIGNUP)
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, auth: false }))
     }
@@ -256,10 +302,10 @@ function App() {
         body: JSON.stringify(profileForm),
       })
       setMe(data.user)
-      setStatus({ type: 'success', text: 'Profile updated.' })
+      showStatus('success', 'Profile updated.')
       await refreshApp()
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, profile: false }))
     }
@@ -268,7 +314,7 @@ function App() {
   async function handleUploadSubmit(event) {
     event.preventDefault()
     if (!videoFile) {
-      setStatus({ type: 'error', text: 'Choose a video file first.' })
+      showStatus('error', 'Choose a video file first.')
       return
     }
     setBusy((current) => ({ ...current, upload: true }))
@@ -298,11 +344,11 @@ function App() {
       setVideoFile(null)
       setThumbnailFile(null)
       setActiveView('my-channel')
-      setStatus({ type: 'success', text: 'Video published.' })
+      showStatus('success', 'Video published.')
       await refreshApp()
       await loadVideo(data.video.id)
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, upload: false }))
     }
@@ -321,12 +367,12 @@ function App() {
       if (data.videos?.length) {
         loadVideo(data.videos[0].id)
       }
-      setStatus({
-        type: 'success',
-        text: `Found ${data.videos.length} result${data.videos.length === 1 ? '' : 's'} for "${data.query}".`,
-      })
+      showStatus(
+        'success',
+        `Found ${data.videos.length} result${data.videos.length === 1 ? '' : 's'} for "${data.query}".`,
+      )
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     }
   }
 
@@ -340,9 +386,9 @@ function App() {
         body: JSON.stringify({ value: nextValue }),
       })
       setSelectedVideo(data.video)
-      setStatus({ type: 'success', text: 'Reaction updated.' })
+      showStatus('success', 'Reaction updated.')
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, reaction: false }))
     }
@@ -360,9 +406,9 @@ function App() {
       setCommentForm(EMPTY_COMMENT)
       await loadComments(selectedVideo.id)
       await loadVideo(selectedVideo.id)
-      setStatus({ type: 'success', text: 'Comment posted.' })
+      showStatus('success', 'Comment posted.')
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, comment: false }))
     }
@@ -373,9 +419,9 @@ function App() {
       await apiRequest(`/comments/${commentId}`, { method: 'DELETE' })
       await loadComments(selectedVideo.id)
       await loadVideo(selectedVideo.id)
-      setStatus({ type: 'success', text: 'Comment deleted.' })
+      showStatus('success', 'Comment deleted.')
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     }
   }
 
@@ -383,22 +429,21 @@ function App() {
     if (!selectedChannel) return
     setBusy((current) => ({ ...current, subscribe: true }))
     try {
+      const wasSubscribed = selectedChannel.isSubscribed
       await apiRequest(`/channels/${selectedChannel.id}/subscribe`, {
-        method: selectedChannel.isSubscribed ? 'DELETE' : 'POST',
+        method: wasSubscribed ? 'DELETE' : 'POST',
       })
       await loadChannel(selectedChannel.id)
       if (token) {
         const feedData = await apiRequest('/feed')
         setFeedVideos(feedData.videos || [])
       }
-      setStatus({
-        type: 'success',
-        text: selectedChannel.isSubscribed
-          ? 'Unsubscribed from channel.'
-          : 'Subscribed to channel.',
-      })
+      showStatus('success', wasSubscribed ? 'Unsubscribed from channel.' : 'Subscribed to channel.')
+      if (activeView === 'feed') {
+        setActiveView('feed')
+      }
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     } finally {
       setBusy((current) => ({ ...current, subscribe: false }))
     }
@@ -410,10 +455,10 @@ function App() {
       await apiRequest(`/videos/${selectedVideo.id}`, { method: 'DELETE' })
       setSelectedVideo(null)
       setComments([])
-      setStatus({ type: 'success', text: 'Video deleted.' })
+      showStatus('success', 'Video deleted.')
       await refreshApp()
     } catch (error) {
-      setStatus({ type: 'error', text: error.message })
+      showStatus('error', error.message)
     }
   }
 
@@ -421,29 +466,58 @@ function App() {
     setToken('')
     setMe(null)
     setFeedVideos([])
+    setHistoryVideos([])
     setSelectedChannel(null)
-    setStatus({ type: 'info', text: 'Logged out from the saved browser session.' })
+    setActiveView('discover')
+    setShowStudioPanel(false)
+    setShowAccountPanel(false)
+    setShowProfileEditor(false)
+    setShowBackendEditor(false)
+    showStatus('info', 'Logged out from this browser session.')
+  }
+
+  function handleViewChange(nextView) {
+    setActiveView(nextView)
+    setSelectedVideo(null)
+    setSelectedChannel(null)
+    setComments([])
+    setShowStudioPanel(false)
+    setShowAccountPanel(false)
+    setShowProfileEditor(false)
+    setShowBackendEditor(false)
+  }
+
+  function handleOpenVideo(videoId) {
+    loadVideo(videoId, true)
   }
 
   return (
-    <div className="yt-shell">
+    <div className={`yt-shell ${sidebarCompact ? 'is-sidebar-compact' : ''}`}>
       <header className="yt-topbar">
         <div className="yt-brand">
-          <button className="yt-icon-button" type="button">
+          <button
+            aria-label="Toggle sidebar"
+            className="yt-icon-button"
+            onClick={() => setSidebarCompact((current) => !current)}
+            type="button"
+          >
             ☰
           </button>
-          <div className="yt-logo">
+          <button className="yt-logo-button" onClick={() => handleViewChange('discover')} type="button">
+            <div className="yt-logo">
             <span className="yt-logo__play">▶</span>
             <span className="yt-logo__text">YouTube</span>
             <span className="yt-logo__tag">CLONE</span>
-          </div>
+            </div>
+          </button>
         </div>
 
         <form className="yt-searchbar" onSubmit={handleSearchSubmit}>
+          <span className="yt-searchbar__icon">⌕</span>
           <input
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
-            placeholder="Search"
+            placeholder="Search videos, channels, and topics"
           />
           <button type="submit">Search</button>
         </form>
@@ -451,11 +525,24 @@ function App() {
         <div className="yt-userbar">
           {isAuthenticated ? (
             <>
-              <button className="yt-pill" onClick={() => setShowStudioPanel((current) => !current)} type="button">
-                Create
+              <button
+                className="yt-pill"
+                onClick={() => handleViewChange('my-channel')}
+                type="button"
+              >
+                Upload
               </button>
-              <button className="yt-account-chip" onClick={handleLogout} type="button">
+              <button
+                className={`yt-account-chip ${showAccountPanel ? 'is-active' : ''}`}
+                onClick={() => {
+                  setShowAccountPanel((current) => !current)
+                  setShowProfileEditor(false)
+                  setShowBackendEditor(false)
+                }}
+                type="button"
+              >
                 <div className="yt-avatar">{getInitials(me?.name || 'You')}</div>
+                <span>{me?.name || 'Your channel'}</span>
               </button>
             </>
           ) : (
@@ -468,43 +555,34 @@ function App() {
 
       <div className="yt-layout">
         <aside className="yt-sidebar">
-          <button
-            className={activeView === 'discover' ? 'yt-nav active' : 'yt-nav'}
-            onClick={() => setActiveView('discover')}
-            type="button"
-          >
-            Home
-          </button>
-          <button
-            className={activeView === 'feed' ? 'yt-nav active' : 'yt-nav'}
-            disabled={!isAuthenticated}
-            onClick={() => setActiveView('feed')}
-            type="button"
-          >
-            Subscriptions
-          </button>
-          <button
-            className={activeView === 'shorts' ? 'yt-nav active' : 'yt-nav'}
-            onClick={() => setActiveView('shorts')}
-            type="button"
-          >
-            Shorts
-          </button>
-          <button
-            className={activeView === 'history' ? 'yt-nav active' : 'yt-nav'}
-            disabled={!isAuthenticated}
-            onClick={() => setActiveView('history')}
-            type="button"
-          >
-            History
-          </button>
+          <div className="yt-sidebar__section">
+            {NAV_ITEMS.map((item) => (
+              <button
+                key={item.id}
+                className={activeView === item.id ? 'yt-nav active' : 'yt-nav'}
+                disabled={item.authOnly && !isAuthenticated}
+                onClick={() => handleViewChange(item.id)}
+                type="button"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {!isAuthenticated ? (
+            <div className="yt-sidebar-card">
+              <strong>Sign in to like videos, comment, and subscribe.</strong>
+              <button className="yt-signin yt-signin--sidebar" onClick={() => setShowAuthModal(true)} type="button">
+                Sign in
+              </button>
+            </div>
+          ) : null}
         </aside>
 
         <main className="yt-content">
-          <section className="yt-watch">
-            <div className="yt-watch-main">
-              {selectedVideo ? (
-                <>
+          {selectedVideo ? (
+            <section className="yt-watch">
+              <div className="yt-watch-main">
                   <div className="yt-player-frame">
                     <video
                       className="yt-player"
@@ -515,67 +593,70 @@ function App() {
                     />
                   </div>
 
-                  <h2 className="yt-title">{selectedVideo.title}</h2>
+                  <div className="yt-watch-card">
+                    <h2 className="yt-title">{selectedVideo.title}</h2>
 
-                  <div className="yt-video-bar">
-                    <div className="yt-channel-line">
-                      <div className="yt-avatar channel">
-                        {getInitials(selectedVideo.channel?.name)}
+                    <div className="yt-video-bar">
+                      <div className="yt-channel-line">
+                        <div className="yt-avatar channel">
+                          {getInitials(selectedVideo.channel?.name)}
+                        </div>
+                        <div className="yt-channel-copy">
+                          <strong>{selectedVideo.channel?.name}</strong>
+                          <p>{formatCount(selectedChannel?.subscriberCount || 0)} subscribers</p>
+                        </div>
+                        {isAuthenticated && selectedChannel && !selectedChannel.isOwner ? (
+                          <button
+                            className="yt-subscribe"
+                            disabled={busy.subscribe}
+                            onClick={handleSubscription}
+                            type="button"
+                          >
+                            {selectedChannel.isSubscribed ? 'Subscribed' : 'Subscribe'}
+                          </button>
+                        ) : null}
                       </div>
-                      <div>
-                        <strong>{selectedVideo.channel?.name}</strong>
-                        <p>{selectedChannel?.subscriberCount || 0} subscribers</p>
-                      </div>
-                      {isAuthenticated && selectedChannel && !selectedChannel.isOwner ? (
+
+                      <div className="yt-actions">
                         <button
-                          className="yt-subscribe"
-                          disabled={busy.subscribe}
-                          onClick={handleSubscription}
+                          className={
+                            selectedVideo.viewerReaction === 'like'
+                              ? 'yt-action active'
+                              : 'yt-action'
+                          }
+                          disabled={!isAuthenticated || busy.reaction}
+                          onClick={() => handleReaction('like')}
                           type="button"
                         >
-                          {selectedChannel.isSubscribed ? 'Subscribed' : 'Subscribe'}
+                          👍 {formatCount(selectedVideo.likesCount)}
                         </button>
-                      ) : null}
+                        <button
+                          className={
+                            selectedVideo.viewerReaction === 'dislike'
+                              ? 'yt-action active'
+                              : 'yt-action'
+                          }
+                          disabled={!isAuthenticated || busy.reaction}
+                          onClick={() => handleReaction('dislike')}
+                          type="button"
+                        >
+                          👎 {formatCount(selectedVideo.dislikesCount)}
+                        </button>
+                        {isAuthenticated && me?.channel?.id === selectedVideo.channel?.id ? (
+                          <button className="yt-action danger" onClick={handleDeleteVideo} type="button">
+                            Delete
+                          </button>
+                        ) : null}
+                      </div>
                     </div>
 
-                    <div className="yt-actions">
-                      <button
-                        className={
-                          selectedVideo.viewerReaction === 'like'
-                            ? 'yt-action active'
-                            : 'yt-action'
-                        }
-                        disabled={!isAuthenticated || busy.reaction}
-                        onClick={() => handleReaction('like')}
-                        type="button"
-                      >
-                        Like {selectedVideo.likesCount}
-                      </button>
-                      <button
-                        className={
-                          selectedVideo.viewerReaction === 'dislike'
-                            ? 'yt-action active'
-                            : 'yt-action'
-                        }
-                        disabled={!isAuthenticated || busy.reaction}
-                        onClick={() => handleReaction('dislike')}
-                        type="button"
-                      >
-                        Dislike {selectedVideo.dislikesCount}
-                      </button>
-                      {isAuthenticated && me?.channel?.id === selectedVideo.channel?.id ? (
-                        <button className="yt-action danger" onClick={handleDeleteVideo} type="button">
-                          Delete
-                        </button>
-                      ) : null}
+                    <div className="yt-description">
+                      <strong>
+                        {formatCount(selectedVideo.viewsCount)} views · {formatRelativeDate(selectedVideo.createdAt)}
+                      </strong>
+                      <p>{selectedVideo.description || 'No description yet.'}</p>
+                      <span className="yt-description__date">{formatDate(selectedVideo.createdAt)}</span>
                     </div>
-                  </div>
-
-                  <div className="yt-description">
-                    <strong>
-                      {selectedVideo.viewsCount} views · {formatDate(selectedVideo.createdAt)}
-                    </strong>
-                    <p>{selectedVideo.description || 'No description yet.'}</p>
                   </div>
 
                   <section className="yt-comments">
@@ -596,7 +677,7 @@ function App() {
                             placeholder="Add a comment..."
                           />
                           <button disabled={busy.comment} type="submit">
-                            Comment
+                            {busy.comment ? 'Posting...' : 'Comment'}
                           </button>
                         </div>
                       </form>
@@ -628,31 +709,9 @@ function App() {
                       ))}
                     </div>
                   </section>
-                </>
-              ) : (
-                <div className="yt-empty">Pick a video to start watching.</div>
-              )}
-            </div>
+              </div>
 
-            <aside className="yt-watch-rail">
-              <div className="yt-rail-card">
-                <div className="yt-rail-header">
-                  <strong>
-                    {activeView === 'feed'
-                      ? 'Subscriptions'
-                      : activeView === 'shorts'
-                        ? 'Shorts'
-                        : activeView === 'history'
-                          ? 'History'
-                          : activeView === 'my-channel'
-                            ? 'Your videos'
-                        : activeView === 'search'
-                          ? `Results for "${searchQuery || searchInput}"`
-                          : 'Recommended'}
-                  </strong>
-                  <span>{busy.app ? 'Refreshing...' : `${visibleVideos.length} videos`}</span>
-                </div>
-
+              <aside className="yt-watch-rail">
                 <div className="yt-suggestions">
                   {visibleVideos.map((video) => (
                     <button
@@ -662,7 +721,7 @@ function App() {
                           ? 'yt-suggestion active'
                           : 'yt-suggestion'
                       }
-                      onClick={() => loadVideo(video.id, true)}
+                      onClick={() => handleOpenVideo(video.id)}
                       type="button"
                     >
                       <div
@@ -679,19 +738,72 @@ function App() {
                         <strong>{video.title}</strong>
                         <span>{video.channel?.name}</span>
                         <span>
-                          {video.viewsCount} views · {video.visibility}
+                          {formatCount(video.viewsCount)} views · {formatRelativeDate(video.createdAt)}
                         </span>
                       </div>
                     </button>
                   ))}
                 </div>
-              </div>
+              </aside>
+            </section>
+          ) : (
+            <section className="yt-browse">
+              {visibleVideos.length ? (
+                <div className={activeView === 'shorts' ? 'yt-video-grid shorts' : 'yt-video-grid'}>
+                  {visibleVideos.map((video) => (
+                    <button
+                      key={video.id}
+                      className={activeView === 'shorts' ? 'yt-feed-card yt-feed-card--short' : 'yt-feed-card'}
+                      onClick={() => handleOpenVideo(video.id)}
+                      type="button"
+                    >
+                      <div
+                        className={activeView === 'shorts' ? 'yt-feed-thumb yt-feed-thumb--short' : 'yt-feed-thumb'}
+                        style={{
+                          backgroundImage: video.thumbnailUrl
+                            ? `url(${video.thumbnailUrl})`
+                            : undefined,
+                        }}
+                      >
+                        {!video.thumbnailUrl ? <span>16:9</span> : null}
+                      </div>
+                      <div className="yt-feed-meta">
+                        <div className="yt-avatar channel">
+                          {getInitials(video.channel?.name)}
+                        </div>
+                        <div className="yt-feed-copy">
+                          <strong>{video.title}</strong>
+                          <span>{video.channel?.name || 'Unknown channel'}</span>
+                          <span>
+                            {formatCount(video.viewsCount)} views · {formatRelativeDate(video.createdAt)}
+                          </span>
+                        </div>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <div className="yt-empty">
+                  <strong>No videos here yet.</strong>
+                  <p>
+                    {activeView === 'feed'
+                      ? 'Subscribe to channels to fill your subscriptions feed.'
+                      : activeView === 'history'
+                        ? 'Watch a few videos while signed in and they will appear here.'
+                        : activeView === 'shorts'
+                          ? 'Upload or add a short video to see it here.'
+                          : 'Upload a video or switch to another section.'}
+                  </p>
+                </div>
+              )}
 
-              {isAuthenticated ? (
-                <div className="yt-rail-card">
+              {isAuthenticated && activeView === 'my-channel' ? (
+                <div className="yt-studio-drawer">
                   <div className="yt-rail-header">
-                    <strong>Creator Studio</strong>
-                    <span>Upload</span>
+                    <strong>Upload video</strong>
+                    <button className="yt-link-button" onClick={() => setShowStudioPanel((current) => !current)} type="button">
+                      {showStudioPanel ? 'Hide' : 'Open'}
+                    </button>
                   </div>
                   <form className={`yt-form ${showStudioPanel ? '' : 'is-collapsed'}`} onSubmit={handleUploadSubmit}>
                     <input
@@ -710,7 +822,7 @@ function App() {
                           description: event.target.value,
                         })
                       }
-                      placeholder="Description"
+                      placeholder="Tell viewers what this video is about"
                     />
                     <label className="yt-field">
                       Video file
@@ -758,19 +870,39 @@ function App() {
                       </div>
                     </div>
                     <button disabled={busy.upload} type="submit">
-                      Publish
+                      {busy.upload ? 'Publishing...' : 'Publish'}
                     </button>
                   </form>
                 </div>
               ) : null}
-            </aside>
-          </section>
+            </section>
+          )}
         </main>
       </div>
 
-      <div className="yt-toast-wrap">
-        <p className={`yt-status ${status.type}`}>{status.text}</p>
+      {status.open ? (
+      <div className="yt-toast-wrap" aria-live="polite">
+        <div className={`yt-status yt-status-card ${status.type}`}>
+          <div>
+            <strong className="yt-status-title">
+              {status.type === 'error'
+                ? 'Something went wrong'
+                : status.type === 'success'
+                  ? 'Done'
+                  : 'Notice'}
+            </strong>
+            <p className="yt-status-message">{status.text}</p>
+          </div>
+          <button
+            className="yt-status-close"
+            onClick={() => setStatus((current) => ({ ...current, open: false }))}
+            type="button"
+          >
+            Close
+          </button>
+        </div>
       </div>
+      ) : null}
 
       {showAuthModal ? (
         <div className="yt-modal-backdrop" onClick={() => setShowAuthModal(false)} role="presentation">
@@ -844,32 +976,78 @@ function App() {
       ) : null}
 
       {isAuthenticated ? (
-        <div className="yt-hidden-panel">
+        <div
+          className={`yt-account-menu-backdrop ${showAccountPanel ? 'is-open' : ''}`}
+          onClick={() => setShowAccountPanel(false)}
+          role="presentation"
+        >
+          <div
+            className={`yt-hidden-panel ${showAccountPanel ? 'is-open' : ''}`}
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="false"
+          >
           <div className="yt-hidden-panel__group">
             <strong>Account</strong>
-            <form className="yt-form" onSubmit={handleProfileSubmit}>
-              <input
-                value={profileForm.name}
-                onChange={(event) =>
-                  setProfileForm({ ...profileForm, name: event.target.value })
-                }
-                placeholder="Display name"
-              />
-              <button disabled={busy.profile} type="submit">
-                Save profile
+            <div className="yt-account-summary">
+              <div className="yt-avatar">{getInitials(me?.name || 'You')}</div>
+              <div>
+                <strong>{me?.name || 'Your channel'}</strong>
+                <p>{me?.email || 'Signed in'}</p>
+              </div>
+            </div>
+            <div className="yt-account-menu">
+              <button
+                className="yt-account-menu__item"
+                onClick={() => setShowProfileEditor((current) => !current)}
+                type="button"
+              >
+                <span>Edit profile</span>
+                <span>{showProfileEditor ? '−' : '+'}</span>
               </button>
-            </form>
+              {showProfileEditor ? (
+                <form className="yt-form yt-account-form" onSubmit={handleProfileSubmit}>
+                  <input
+                    value={profileForm.name}
+                    onChange={(event) =>
+                      setProfileForm({ ...profileForm, name: event.target.value })
+                    }
+                    placeholder="Display name"
+                  />
+                  <button disabled={busy.profile} type="submit">
+                    {busy.profile ? 'Saving...' : 'Save profile'}
+                  </button>
+                </form>
+              ) : null}
+            </div>
           </div>
           <div className="yt-hidden-panel__group">
-            <strong>API base</strong>
-            <label className="yt-field">
-              Backend
-              <input
-                value={apiBase}
-                onChange={(event) => setApiBase(event.target.value)}
-                placeholder="http://localhost:8000/api"
-              />
-            </label>
+            <div className="yt-account-menu">
+              <button
+                className="yt-account-menu__item"
+                onClick={() => setShowBackendEditor((current) => !current)}
+                type="button"
+              >
+                <span>Backend settings</span>
+                <span>{showBackendEditor ? '−' : '+'}</span>
+              </button>
+              {showBackendEditor ? (
+                <label className="yt-field yt-account-form">
+                  Backend API
+                  <input
+                    value={apiBase}
+                    onChange={(event) => setApiBase(event.target.value)}
+                    placeholder="http://localhost:8000/api"
+                  />
+                </label>
+              ) : null}
+            </div>
+          </div>
+          <div className="yt-account-actions">
+            <button className="yt-logout" onClick={handleLogout} type="button">
+              Log out
+            </button>
+          </div>
           </div>
         </div>
       ) : null}
